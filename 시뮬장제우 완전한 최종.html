@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>궤도와 스펙트럼 — 쌍성계·시선속도 시뮬레이터</title>
+<style>
+  @font-face { font-family: 'sysfallback'; src: local('Arial'); }
+
+  :root{
+    --bg-0: #05070d;
+    --bg-1: #0a0e1a;
+    --panel: #10152a;
+    --panel-2: #0d1224;
+    --border: #232c4d;
+    --border-soft: #1a2140;
+    --text: #e7ebf6;
+    --text-muted: #8b93ac;
+    --text-dim: #5b6483;
+    --star1: #ffbe5c;
+    --star1-glow: #ffd88f;
+    --star2: #6fb3ff;
+    --star2-glow: #a7d3ff;
+    --planet: #9aa3bd;
+    --redshift: #ff5d5d;
+    --blueshift: #5db3ff;
+    --phosphor: #7dffb0;
+    --phosphor-dim: #2f6b4c;
+    --amber-warn: #ffb347;
+  }
+
+  *{ box-sizing: border-box; }
+
+  html, body{
+    margin:0; padding:0;
+    background: radial-gradient(ellipse at 20% -10%, #131c38 0%, var(--bg-1) 45%, var(--bg-0) 100%);
+    color: var(--text);
+    font-family: 'Inter', -apple-system, 'Pretendard', 'Malgun Gothic', sans-serif;
+    min-height: 100vh;
+  }
+
+  /* subtle starfield */
+  body::before{
+    content:"";
+    position: fixed; inset:0;
+    background-image:
+      radial-gradient(1px 1px at 10% 20%, rgba(255,255,255,.5), transparent),
+      radial-gradient(1px 1px at 80% 10%, rgba(255,255,255,.4), transparent),
+      radial-gradient(1.5px 1.5px at 60% 70%, rgba(255,255,255,.35), transparent),
+      radial-gradient(1px 1px at 30% 85%, rgba(255,255,255,.3), transparent),
+      radial-gradient(1px 1px at 90% 60%, rgba(255,255,255,.4), transparent),
+      radial-gradient(1px 1px at 45% 40%, rgba(255,255,255,.25), transparent);
+    background-size: 100% 100%;
+    pointer-events:none;
+    opacity:.6;
+    z-index:0;
+  }
+
+  .app{ position:relative; z-index:1; max-width: 1240px; margin: 0 auto; padding: 28px 20px 60px; }
+
+  header.top{
+    display:flex; align-items:flex-end; justify-content:space-between; gap: 20px;
+    padding-bottom: 18px; margin-bottom: 22px;
+    border-bottom: 1px solid var(--border-soft);
+    flex-wrap: wrap;
+  }
+  .brand-eyebrow{
+    font-family: 'JetBrains Mono', 'IBM Plex Mono', monospace;
+    letter-spacing: .18em; font-size: 11px; color: var(--phosphor);
+    text-transform: uppercase; margin: 0 0 6px;
+  }
+  h1{
+    font-family: 'Space Grotesk', 'Pretendard', sans-serif;
+    font-weight: 600; font-size: 27px; margin: 0; letter-spacing: -0.01em;
+    line-height: 1.25;
+  }
+  h1 small{ display:block; font-size: 14px; font-weight: 400; color: var(--text-muted); margin-top:4px;}
+
+  .mode-toggle{
+    display:flex; background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px;
+    padding: 4px; gap: 4px; font-family: 'JetBrains Mono','IBM Plex Mono',monospace; font-size: 12.5px;
+  }
+  .mode-toggle button{
+    border:none; background: transparent; color: var(--text-muted);
+    padding: 8px 16px; border-radius: 999px; cursor:pointer; transition: all .18s ease;
+    font-family: inherit; font-size: inherit;
+  }
+  .mode-toggle button.active{ background: linear-gradient(135deg, var(--star1) 0%, #ff9d4d 100%); color: #201200; font-weight:600; }
+  .mode-toggle button:hover:not(.active){ color: var(--text); }
+
+  .layout{
+    display: grid;
+    grid-template-columns: 250px 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 880px){
+    .layout{ grid-template-columns: 1fr; }
+  }
+
+  .panel{
+    background: linear-gradient(180deg, rgba(255,255,255,.015), rgba(255,255,255,0) 40%), var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 16px 18px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.03), 0 8px 24px rgba(0,0,0,.25);
+  }
+
+  .eyebrow{
+    font-family: 'JetBrains Mono','IBM Plex Mono',monospace;
+    font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--text-dim); margin: 0 0 12px; display:flex; align-items:center; gap:8px;
+  }
+  .eyebrow::before{ content:""; width:6px; height:6px; border-radius:50%; background: var(--phosphor); box-shadow: 0 0 8px var(--phosphor); flex:none;}
+
+  /* ---- controls ---- */
+  .obj-group{
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    background: var(--panel-2);
+    margin-bottom: 10px;
+    overflow: hidden;
+  }
+  .obj-group summary{
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 12px;
+    font-size: 13px; font-weight: 600; color: var(--text);
+    font-family: 'Space Grotesk', 'Pretendard', sans-serif;
+    transition: background .15s ease;
+  }
+  .obj-group summary::-webkit-details-marker{ display:none; }
+  .obj-group summary::after{
+    content:"▾"; margin-left:auto; font-size: 10px; color: var(--text-dim);
+    transition: transform .2s ease;
+  }
+  .obj-group:not([open]) summary::after{ transform: rotate(-90deg); }
+  .obj-group summary:hover{ background: rgba(255,255,255,.03); }
+  .obj-sub{
+    font-size: 10.5px; font-weight: 400; color: var(--text-dim);
+    font-family: 'JetBrains Mono','IBM Plex Mono',monospace;
+  }
+  .obj-dot{
+    width: 9px; height: 9px; border-radius: 50%; flex: none;
+    background: var(--star1); box-shadow: 0 0 7px var(--star1);
+  }
+  #dot2{ background: var(--star2); box-shadow: 0 0 7px var(--star2); }
+  .orbit-dot{
+    background: transparent; box-shadow: none;
+    border: 1.5px solid var(--text-dim); width: 8px; height: 8px;
+  }
+  .sim-dot{
+    background: var(--phosphor); box-shadow: 0 0 7px var(--phosphor);
+  }
+  .obj-body{
+    padding: 4px 12px 12px;
+    border-top: 1px solid var(--border-soft);
+  }
+  .obj-body .control:first-child{ margin-top: 10px; }
+  .obj-body .control:last-child{ margin-bottom: 4px; }
+  .obj-body .btn-row{ margin-top: 8px; }
+
+  .control{ margin-bottom: 16px; }
+  .control label{
+    display:flex; justify-content:space-between; align-items:baseline;
+    font-size: 12.5px; color: var(--text-muted); margin-bottom: 6px;
+  }
+  .control label span.val{
+    font-family: 'JetBrains Mono','IBM Plex Mono',monospace; color: var(--text); font-size: 12px;
+  }
+  input[type=range]{
+    -webkit-appearance:none; width:100%; height: 4px; border-radius: 3px;
+    background: linear-gradient(90deg, var(--star1) 0%, var(--star1) var(--fill,50%), var(--border) var(--fill,50%), var(--border) 100%);
+    cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:14px; height:14px; border-radius:50%;
+    background: #fff; border: 2px solid var(--star1);
+    box-shadow: 0 0 6px rgba(255,190,92,.6);
+    cursor:pointer; margin-top:-5px;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:14px; height:14px; border-radius:50%; background:#fff; border:2px solid var(--star1); cursor:pointer;
+  }
+
+  .btn-row{ display:flex; gap:8px; margin-top: 18px; }
+  .btn{
+    flex:1; padding: 10px 10px; border-radius: 9px; border:1px solid var(--border);
+    background: var(--panel-2); color: var(--text); font-size: 12.5px; cursor:pointer;
+    font-family: 'JetBrains Mono','IBM Plex Mono',monospace; letter-spacing:.03em;
+    transition: all .15s ease;
+  }
+  .btn:hover{ border-color: var(--phosphor); color: var(--phosphor); }
+  .btn.primary{ background: linear-gradient(135deg, var(--star1), #ff9d4d); color:#201200; border:none; font-weight:600; }
+  .btn.primary:hover{ filter: brightness(1.08); color:#201200; }
+
+  .speed-note{ font-size:11px; color: var(--text-dim); margin-top:10px; line-height:1.5; }
+
+  /* ---- main column ---- */
+  .main-col{ display:flex; flex-direction:column; gap: 18px; }
+
+  .row-2{ display:grid; grid-template-columns: 1.1fr .9fr; gap:18px; }
+  @media (max-width: 980px){ .row-2{ grid-template-columns: 1fr; } }
+
+  canvas{ display:block; width:100%; }
+
+  .readout-grid{
+    display:grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px;
+  }
+  .readout-grid.cols-2{ grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
+  @media (max-width:600px){ .readout-grid{ grid-template-columns: repeat(2,1fr);} }
+  .readout{
+    background: var(--panel-2); border:1px solid var(--border-soft); border-radius:10px;
+    padding: 10px 12px;
+  }
+  .readout .lbl{ font-size: 10px; color: var(--text-dim); text-transform:uppercase; letter-spacing:.08em; margin-bottom:5px; font-family:'JetBrains Mono','IBM Plex Mono',monospace;}
+  .readout .num{ font-family:'JetBrains Mono','IBM Plex Mono',monospace; font-size: 16px; font-weight:600; }
+  .readout .num.star1c{ color: var(--star1-glow); }
+  .readout .num.star2c{ color: var(--star2-glow); }
+  .readout .unit{ font-size:10.5px; color: var(--text-muted); font-weight:400; margin-left:3px;}
+
+  /* spectrograph */
+  .spectro-wrap{ margin-top: 6px; }
+  .spectrum-bar{
+    position: relative; height: 54px; border-radius: 8px; overflow:hidden;
+    background: linear-gradient(90deg,
+      #7a1fa8 0%, #4b3ad1 12%, #2f6bdc 24%, #2fa0d6 36%, #2fc9a0 48%,
+      #6fd651 58%, #d7dc3a 68%, #f2a53a 80%, #e7592f 90%, #b12a2a 100%);
+    box-shadow: inset 0 0 18px rgba(0,0,0,.55);
+    border: 1px solid var(--border);
+  }
+  .spectrum-bar .veil{ position:absolute; inset:0; background: rgba(5,7,13,.28); }
+  .line-marker{
+    position:absolute; top:0; bottom:0; width:3px; transform: translateX(-50%);
+    box-shadow: 0 0 10px currentColor;
+  }
+  .line-marker .tag{
+    position:absolute; top:-20px; left:50%; transform: translateX(-50%);
+    font-family:'JetBrains Mono','IBM Plex Mono',monospace; font-size:10px; white-space:nowrap;
+  }
+  .wl-ticks{ display:flex; justify-content:space-between; font-family:'JetBrains Mono','IBM Plex Mono',monospace; font-size:9.5px; color: var(--text-dim); margin-top:5px; padding: 0 2px;}
+  .exag-note{ font-size: 10.5px; color: var(--text-dim); margin-top:8px; line-height:1.5; }
+  .exag-note b{ color: var(--amber-warn); font-weight:600; }
+
+  .legend{ display:flex; gap:16px; font-size:11.5px; color: var(--text-muted); margin-top:10px; flex-wrap:wrap; }
+  .legend span{ display:inline-flex; align-items:center; gap:6px; }
+  .legend i{ width:10px; height:10px; border-radius:50%; display:inline-block; }
+
+  .info-block{
+    font-size: 13px; line-height: 1.75; color: var(--text-muted);
+  }
+  .info-block h3{
+    font-family:'Space Grotesk', sans-serif; font-size: 14.5px; color: var(--text); margin: 0 0 8px;
+    font-weight: 600;
+  }
+  .info-block p{ margin: 0 0 10px; }
+  .info-block code{
+    font-family:'JetBrains Mono','IBM Plex Mono',monospace; background: var(--panel-2);
+    padding: 1px 6px; border-radius:5px; color: var(--phosphor); font-size:12.5px; border:1px solid var(--border-soft);
+  }
+  .accordion-toggle{
+    cursor:pointer; user-select:none; display:flex; align-items:center; justify-content:space-between;
+  }
+  .accordion-toggle .chev{ transition: transform .2s ease; color:var(--text-dim); }
+  .accordion-toggle.open .chev{ transform: rotate(180deg); }
+  .accordion-body{ overflow:hidden; max-height:0; transition: max-height .25s ease; }
+  .accordion-body.open{ max-height: 900px; }
+
+  footer.note{
+    margin-top: 26px; text-align:center; font-size: 11px; color: var(--text-dim);
+    font-family:'JetBrains Mono','IBM Plex Mono',monospace;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div>
+      <p class="brand-eyebrow">ORBIT · LIGHT · SHIFT</p>
+      <h1>궤도와 스펙트럼
+        <small>쌍성계의 공전과 도플러 분광 시선속도법 시뮬레이터</small>
+      </h1>
+    </div>
+    <div class="mode-toggle" id="modeToggle">
+      <button class="active" data-mode="binary">쌍성계</button>
+      <button data-mode="exoplanet">외계행성계</button>
+    </div>
+  </header>
+
+  <div class="layout">
+
+    <!-- ===== CONTROLS ===== -->
+    <div class="panel" id="controlsPanel">
+      <p class="eyebrow">시스템 설정</p>
+
+      <!-- 그룹: 항성 1 -->
+      <details class="obj-group" open>
+        <summary><i class="obj-dot" id="dot1"></i>항성 1 <span class="obj-sub">주성</span></summary>
+        <div class="obj-body">
+          <div class="control">
+            <label>질량 (M<sub>1</sub>) <span class="val" id="v_m1"></span></label>
+            <input type="range" id="m1" min="0.4" max="3.0" step="0.05" value="1.0">
+          </div>
+          <div class="control">
+            <label>반지름 (R<sub>1</sub>) <span class="val" id="v_r1"></span></label>
+            <input type="range" id="r1" min="0.3" max="5.0" step="0.05" value="1.0">
+          </div>
+          <div class="control">
+            <label>표면온도 (T<sub>1</sub>) <span class="val" id="v_t1"></span></label>
+            <input type="range" id="t1" min="3000" max="12000" step="100" value="5800">
+          </div>
+        </div>
+      </details>
+
+      <!-- 그룹: 항성 2 / 행성 -->
+      <details class="obj-group" open>
+        <summary><i class="obj-dot" id="dot2"></i><span id="obj2title">항성 2</span> <span class="obj-sub" id="obj2sub">동반성</span></summary>
+        <div class="obj-body">
+          <div class="control">
+            <label id="m2label">질량 (M<sub>2</sub>) <span class="val" id="v_m2"></span></label>
+            <input type="range" id="m2" min="0.1" max="3.0" step="0.05" value="0.6">
+          </div>
+          <div class="control">
+            <label id="r2label">반지름 (R<sub>2</sub>) <span class="val" id="v_r2"></span></label>
+            <input type="range" id="r2" min="0.1" max="5.0" step="0.05" value="0.6">
+          </div>
+          <div class="control" id="t2control">
+            <label>표면온도 (T<sub>2</sub>) <span class="val" id="v_t2"></span></label>
+            <input type="range" id="t2" min="3000" max="12000" step="100" value="4500">
+          </div>
+        </div>
+      </details>
+
+      <!-- 그룹: 궤도 -->
+      <details class="obj-group" open>
+        <summary><i class="obj-dot orbit-dot"></i>궤도</summary>
+        <div class="obj-body">
+          <div class="control">
+            <label>공전 주기 (P) <span class="val" id="v_period"></span></label>
+            <input type="range" id="period" min="1" max="1000" step="1" value="5">
+          </div>
+          <div class="control">
+            <label>이심률 (e) <span class="val" id="v_ecc"></span></label>
+            <input type="range" id="ecc" min="0" max="0.9" step="0.01" value="0.05">
+          </div>
+          <div class="control">
+            <label>경사각 (i) <span class="val" id="v_inc"></span></label>
+            <input type="range" id="inc" min="1" max="90" step="1" value="85">
+          </div>
+          <div class="control">
+            <label>근일점 편각 (ω) <span class="val" id="v_arg"></span></label>
+            <input type="range" id="arg" min="0" max="360" step="1" value="0">
+          </div>
+        </div>
+      </details>
+
+      <!-- 그룹: 시뮬레이션 -->
+      <details class="obj-group" open>
+        <summary><i class="obj-dot sim-dot"></i>시뮬레이션</summary>
+        <div class="obj-body">
+          <div class="control">
+            <label>애니메이션 속도 <span class="val" id="v_speed"></span></label>
+            <input type="range" id="speed" min="1" max="10" step="1" value="4">
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" id="playBtn">일시정지</button>
+            <button class="btn" id="resetBtn">초기화</button>
+          </div>
+        </div>
+      </details>
+
+      <p class="speed-note" id="modeExplain"></p>
+    </div>
+
+    <!-- ===== MAIN VISUALS ===== -->
+    <div class="main-col">
+
+      <div class="row-2">
+        <!-- orbit view -->
+        <div class="panel">
+          <p class="eyebrow">궤도 뷰 (관측자는 화면 아래쪽)</p>
+          <canvas id="orbitCanvas" width="560" height="340"></canvas>
+          <div class="legend">
+            <span><i style="background:var(--star1)"></i>주성 (Star 1)</span>
+            <span id="legendStar2"><i style="background:var(--star2)"></i>동반성 (Star 2)</span>
+            <span><i style="background:var(--text-dim)"></i>질량중심</span>
+          </div>
+        </div>
+
+        <!-- light curve (eclipse / transit) -->
+        <div class="panel">
+          <p class="eyebrow">식현상에 따른 밝기 변화 (Light Curve)</p>
+          <canvas id="eclipseCanvas" width="480" height="280"></canvas>
+          <div class="readout-grid cols-2" id="eclipseReadouts"></div>
+          <p class="exag-note" id="eclipseNote"></p>
+        </div>
+      </div>
+
+      <div class="row-2">
+        <!-- RV chart -->
+        <div class="panel">
+          <p class="eyebrow">시선속도 (Radial Velocity)</p>
+          <canvas id="rvCanvas" width="560" height="270"></canvas>
+        </div>
+
+        <!-- spectrograph -->
+        <div class="panel">
+          <p class="eyebrow">분광기 — 흡수선 도플러 편이</p>
+          <div class="spectro-wrap">
+            <div class="spectrum-bar" id="spectrumBar">
+              <div class="veil"></div>
+              <div class="line-marker" id="line1" style="color:var(--star1-glow); background:var(--star1-glow);">
+                <span class="tag">Star 1</span>
+              </div>
+              <div class="line-marker" id="line2" style="color:var(--star2-glow); background:var(--star2-glow);">
+                <span class="tag">Star 2</span>
+              </div>
+            </div>
+            <div class="wl-ticks">
+              <span>← 청색편이</span>
+              <span>λ₀</span>
+              <span>적색편이 →</span>
+            </div>
+          </div>
+          <div class="readout-grid cols-2" id="readoutGrid"></div>
+          <p class="exag-note">흡수선 이동 폭은 <b>시각적으로 과장</b>되어 있습니다 (실제 Δλ/λ₀ ~ 10⁻⁵). 숫자 판독값은 실제 물리량입니다.</p>
+        </div>
+      </div>
+
+      <!-- educational -->
+      <div class="panel">
+        <p class="eyebrow accordion-toggle open" id="eduToggle">개념 설명 펼치기/접기 <span class="chev">▾</span></p>
+        <div class="accordion-body open" id="eduBody">
+          <div class="info-block">
+            <h3>도플러 효과와 시선속도</h3>
+            <p>광원이 관측자를 향해 다가오면 빛의 파장이 짧아져(<b style="color:var(--blueshift)">청색편이</b>) 보이고, 멀어지면 파장이 길어져(<b style="color:var(--redshift)">적색편이</b>) 보입니다. 파장 변화량은 <code>Δλ / λ₀ = v_r / c</code> 로 주어지며, 여기서 v_r은 관측자의 시선 방향 속도 성분(시선속도), c는 빛의 속도입니다.</p>
+            <h3>쌍성계에서의 스펙트럼선 이동</h3>
+            <p>두 별이 공통 질량중심을 공전하면, 각 별은 궤도 위상에 따라 관측자에게 가까워졌다 멀어졌다를 반복합니다. 이때 스펙트럼에 나타나는 두 별의 흡수선이 주기적으로 서로 갈라졌다 다시 겹치는 모습을 보이는데, 이렇게 발견되는 쌍성을 <b>분광쌍성(spectroscopic binary)</b>이라 합니다.</p>
+            <h3>외계행성 탐색 — 시선속도법</h3>
+            <p>행성은 스스로 빛을 내지 않지만, 행성의 중력이 모항성을 아주 미세하게 흔듭니다. 이 흔들림으로 생기는 모항성의 시선속도 변화(보통 초속 수 m 단위)를 정밀 분광기로 측정해 행성의 존재, 공전주기, 최소 질량(M sin i)을 추정하는 방법이 <b>시선속도법(Radial Velocity Method)</b>입니다.</p>
+            <p>시선속도 진폭은 <code>K = (2π a₁ sin i) / (P √(1-e²))</code> 로 계산되며, 궤도 경사각 i가 90°(모서리에서 본 궤도)에 가까울수록, 동반 천체의 질량이 클수록, 공전주기가 짧을수록 신호가 커집니다.</p>
+            <h3>별의 반지름·온도와 광도 (슈테판-볼츠만 법칙)</h3>
+            <p>별의 광도(총 복사 에너지)는 <code>L = 4πR²σT⁴</code> 로 주어집니다 (R: 반지름, T: 표면온도, σ: 슈테판-볼츠만 상수). 온도가 2배가 되면 광도는 16배가 될 만큼 온도의 영향이 큽니다. 또한 별의 색은 표면온도가 결정합니다 — 온도가 낮은 별(~3000K)은 붉게, 태양 정도(~5800K)는 노랗게, 뜨거운 별(~10000K 이상)은 청백색으로 보입니다. 이 시뮬레이터에서 온도 슬라이더를 움직이면 별의 색이 바뀌고, 반지름·온도에 따라 광도가 달라져 식현상 때 밝기 곡선의 깊이도 함께 변합니다. 예컨대 어두운(작고 차가운) 동반성이 밝은 주성을 가릴 때가 그 반대의 경우보다 훨씬 깊은 주극소를 만듭니다.</p>
+            <h3>식현상과 밝기 변화 (Light Curve)</h3>
+            <p>궤도 경사각이 90°에 충분히 가까우면, 두 천체가 관측자의 시선 방향에서 서로 겹쳐 보이는 순간이 생깁니다. 이때 앞쪽 천체가 뒤쪽 천체의 빛을 가려 전체 밝기가 일시적으로 줄어드는데, 이를 <b>식현상(eclipse)</b>이라 하고, 특히 어둡거나 빛을 내지 않는 천체(행성)가 밝은 별 앞을 지나가는 경우를 <b>통과(transit)</b>라 부릅니다.</p>
+            <p>더 밝은 별이 가려질 때 생기는 더 깊은 골을 <b>주식(주극소)</b>, 상대적으로 어두운 천체가 가려질 때 생기는 얕은 골을 <b>부식(부극소)</b>이라 합니다. 외계행성 탐색에서는 항성 밝기가 통과 때마다 (R<sub>행성</sub>/R<sub>별</sub>)² 만큼 주기적으로 떨어지는 것을 포착해 행성의 크기와 공전주기를 알아냅니다 — 이것이 <b>통과법(Transit Method)</b>이며, 케플러 우주망원경이 수천 개의 외계행성을 발견한 대표적 방법입니다.</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <footer class="note">PHASE-LOCKED KEPLERIAN ORBIT SOLVER · DOPPLER SPECTROSCOPY DEMO</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- state ----------
+  const state = {
+    mode: 'binary',      // 'binary' | 'exoplanet'
+    m1: 1.0,              // Msun
+    m2: 0.6,              // Msun (binary) or Mjup (exoplanet, separate field)
+    m2_jup: 3.0,
+    r1: 1.0,               // Rsun
+    t1: 5800,              // K
+    r2: 0.6,               // Rsun (binary)
+    r2_jup: 1.0,           // Rjup (exoplanet)
+    t2: 4500,              // K (binary only)
+    period: 5,             // days
+    ecc: 0.05,
+    inc: 85,               // degrees
+    arg: 0,                // degrees
+    speed: 4,
+    playing: true,
+    phase: 0.0             // 0..1
+  };
+
+  const MSUN_TO_MJUP = 1047.35;
+  const AU_KM = 1.495978707e8;
+  const C_KMS = 299792.458;
+  const H_ALPHA = 656.28; // nm, reference line
+
+  // ---------- DOM ----------
+  const els = {
+    m1: document.getElementById('m1'), v_m1: document.getElementById('v_m1'),
+    m2: document.getElementById('m2'), v_m2: document.getElementById('v_m2'),
+    m2label: document.getElementById('m2label'),
+    r1: document.getElementById('r1'), v_r1: document.getElementById('v_r1'),
+    t1: document.getElementById('t1'), v_t1: document.getElementById('v_t1'),
+    r2: document.getElementById('r2'), v_r2: document.getElementById('v_r2'),
+    r2label: document.getElementById('r2label'),
+    t2: document.getElementById('t2'), v_t2: document.getElementById('v_t2'),
+    t2control: document.getElementById('t2control'),
+    period: document.getElementById('period'), v_period: document.getElementById('v_period'),
+    ecc: document.getElementById('ecc'), v_ecc: document.getElementById('v_ecc'),
+    inc: document.getElementById('inc'), v_inc: document.getElementById('v_inc'),
+    arg: document.getElementById('arg'), v_arg: document.getElementById('v_arg'),
+    speed: document.getElementById('speed'), v_speed: document.getElementById('v_speed'),
+    playBtn: document.getElementById('playBtn'),
+    resetBtn: document.getElementById('resetBtn'),
+    modeExplain: document.getElementById('modeExplain'),
+    legendStar2: document.getElementById('legendStar2'),
+    line1: document.getElementById('line1'),
+    line2: document.getElementById('line2'),
+    readoutGrid: document.getElementById('readoutGrid'),
+    orbitCanvas: document.getElementById('orbitCanvas'),
+    rvCanvas: document.getElementById('rvCanvas'),
+    eclipseCanvas: document.getElementById('eclipseCanvas'),
+    eclipseReadouts: document.getElementById('eclipseReadouts'),
+    eclipseNote: document.getElementById('eclipseNote'),
+  };
+
+  function fillPct(input){
+    const min = +input.min, max = +input.max, val = +input.value;
+    return ((val-min)/(max-min))*100 + '%';
+  }
+  function syncSliderFill(input){ input.style.setProperty('--fill', fillPct(input)); }
+
+  // ---------- physics ----------
+  function solveKepler(M, e){
+    let E = M;
+    for(let iter=0; iter<80; iter++){
+      const f = E - e*Math.sin(E) - M;
+      const fp = 1 - e*Math.cos(E);
+      const dE = f/fp;
+      E -= dE;
+      if(Math.abs(dE) < 1e-9) break;
+    }
+    return E;
+  }
+  function trueAnomaly(E, e){
+    return 2*Math.atan2(Math.sqrt(1+e)*Math.sin(E/2), Math.sqrt(1-e)*Math.cos(E/2));
+  }
+
+  function computeDerived(){
+    const M1 = state.m1;
+    const M2 = state.mode === 'binary' ? state.m2 : (state.m2_jup / MSUN_TO_MJUP);
+    const Mtot = M1 + M2;
+    const P_days = state.period;
+    const P_years = P_days / 365.25;
+    const a_AU = Math.cbrt(Mtot * P_years * P_years); // Kepler's third law (Msun, AU, yr)
+    const a1_AU = a_AU * (M2 / Mtot);
+    const a2_AU = a_AU * (M1 / Mtot);
+    const e = state.ecc;
+    const i_rad = state.inc * Math.PI/180;
+    const P_sec = P_days * 86400;
+
+    const K1 = (2*Math.PI * a1_AU * AU_KM / P_sec) * Math.sin(i_rad) / Math.sqrt(1-e*e); // km/s
+    const K2 = (2*Math.PI * a2_AU * AU_KM / P_sec) * Math.sin(i_rad) / Math.sqrt(1-e*e); // km/s
+
+    // --- 반지름 & 광도 (식현상/밝기곡선 계산용) ---
+    // 광도: 슈테판-볼츠만 법칙 L = 4πR²σT⁴ → 태양 단위로 L/L☉ = (R/R☉)²(T/T☉)⁴
+    const RSUN_AU = 0.00465047, RJUP_AU = 0.0004779, TSUN = 5772;
+    const R1_AU = state.r1 * RSUN_AU;
+    const L1 = Math.pow(state.r1, 2) * Math.pow(state.t1/TSUN, 4);
+    let R2_AU, L2;
+    if(state.mode === 'binary'){
+      R2_AU = state.r2 * RSUN_AU;
+      L2 = Math.pow(state.r2, 2) * Math.pow(state.t2/TSUN, 4);
+    } else {
+      R2_AU = state.r2_jup * RJUP_AU;
+      L2 = 0;                                          // 행성 자체 발광은 무시
+    }
+
+    return {M1, M2, Mtot, a_AU, a1_AU, a2_AU, e, i_rad, P_sec, K1, K2, R1_AU, R2_AU, L1, L2};
+  }
+
+  // 두 원판(별/행성)이 겹치는 면적 계산 (렌즈 교차 면적 공식)
+  function circleOverlapArea(d, r1, r2){
+    if(d >= r1+r2) return 0;
+    if(d <= Math.abs(r1-r2)) return Math.PI*Math.pow(Math.min(r1,r2),2);
+    const clamp = (v)=>Math.max(-1,Math.min(1,v));
+    const r1sq=r1*r1, r2sq=r2*r2;
+    const alpha = Math.acos(clamp((d*d+r1sq-r2sq)/(2*d*r1)));
+    const beta = Math.acos(clamp((d*d+r2sq-r1sq)/(2*d*r2)));
+    return r1sq*(alpha - Math.sin(2*alpha)/2) + r2sq*(beta - Math.sin(2*beta)/2);
+  }
+
+  function orbitPositionsAndRV(phaseFrac, d){
+    const {e, i_rad, a1_AU, a2_AU, K1, K2} = d;
+    const omega = state.arg * Math.PI/180;
+    const M = 2*Math.PI * ((phaseFrac % 1 + 1) % 1);
+    const E = solveKepler(M, e);
+    const theta = trueAnomaly(E, e);
+    const rFactor = (1 - e*Math.cos(E)); // r/a
+
+    // in-plane position (star1), 실제 단위: AU
+    let x1 = a1_AU * rFactor * Math.cos(theta);
+    let y1 = a1_AU * rFactor * Math.sin(theta);
+    // rotate by argument of periapsis
+    const cw = Math.cos(omega), sw = Math.sin(omega);
+    const x1r = x1*cw - y1*sw;
+    const y1r = x1*sw + y1*cw;
+    // foreshorten by inclination on one axis (line-of-sight-tilted axis)
+    const disp1 = { x: x1r, y: y1r*Math.cos(i_rad) };
+    const ratio = a2_AU / a1_AU;
+    const disp2 = { x: -disp1.x*ratio, y: -disp1.y*ratio };
+
+    // radial velocity (standard RV formula)
+    const vr1 = K1*(Math.cos(theta+omega) + e*Math.cos(omega));
+    const vr2 = -K2*(Math.cos(theta+omega) + e*Math.cos(omega));
+
+    // ---- 식현상(eclipse/transit) 계산: 상대 궤도(별2-별1) 기준 ----
+    const r_rel = d.a_AU * rFactor; // AU, 총 이격거리
+    const xrel = r_rel*Math.cos(theta), yrel = r_rel*Math.sin(theta);
+    const xrelr = xrel*cw - yrel*sw, yrelr = xrel*sw + yrel*cw;
+    const skyX = xrelr, skyY = yrelr*Math.cos(i_rad);      // 하늘면(관측자 시야) 투영 이격거리
+    const skyZ = yrelr*Math.sin(i_rad);                     // 시선방향 깊이 (부호로 전후 판별)
+    const dSky = Math.hypot(skyX, skyY);
+
+    const R1_AU = d.R1_AU, R2_AU = d.R2_AU, L1 = d.L1, L2 = d.L2;
+    const overlapArea = circleOverlapArea(dSky, R1_AU, R2_AU);
+    const area1 = Math.PI*R1_AU*R1_AU, area2 = Math.PI*R2_AU*R2_AU;
+    let fluxLost = 0, eclipseState = 'none';
+    if(overlapArea > 1e-30){
+      if(skyZ > 0){ // 주성이 앞쪽 → 동반성/행성을 가림
+        fluxLost = L2 * (overlapArea/area2);
+        eclipseState = state.mode==='binary' ? 'secondary' : 'occultation';
+      } else { // 동반성/행성이 앞쪽 → 주성을 가림
+        fluxLost = L1 * (overlapArea/area1);
+        eclipseState = state.mode==='binary' ? 'primary' : 'transit';
+      }
+    }
+    const totalL = L1+L2;
+    const flux = totalL>0 ? (totalL - fluxLost)/totalL : 1;
+
+    // 시선방향 깊이: z1 > 0 이면 주성이 관측자 쪽(앞) — 식현상 판별의 skyZ와 동일한 부호 규약
+    const z1 = y1r*Math.sin(i_rad);
+    const z2 = -z1*ratio;
+
+    return {disp1, disp2, z1, z2, vr1, vr2, a1_AU, a2_AU, flux, eclipseState, dSky, R1_AU, R2_AU};
+  }
+
+  // ---------- orbit canvas ----------
+  const octx = els.orbitCanvas.getContext('2d');
+  function drawOrbit(d, pos){
+    const W = els.orbitCanvas.width, H = els.orbitCanvas.height;
+    octx.clearRect(0,0,W,H);
+    const cx = W/2, cy = H/2 - 10;
+
+    const maxA = Math.max(d.a1_AU, d.a2_AU) || 1;
+    const scale = (Math.min(W,H)*0.36) / maxA;
+
+    // faint orbit paths
+    octx.save();
+    octx.translate(cx, cy);
+    drawOrbitPath(octx, d, scale, true);
+    drawOrbitPath(octx, d, scale, false);
+    octx.restore();
+
+    // line of sight indicator (observer below)
+    octx.save();
+    octx.strokeStyle = 'rgba(125,255,176,0.35)';
+    octx.setLineDash([4,5]);
+    octx.lineWidth = 1;
+    octx.beginPath();
+    octx.moveTo(cx, cy);
+    octx.lineTo(cx, H-6);
+    octx.stroke();
+    octx.setLineDash([]);
+    octx.fillStyle = 'rgba(125,255,176,0.7)';
+    octx.font = '10px monospace';
+    octx.fillText('관측자 →', cx+6, H-10);
+    octx.restore();
+
+    // barycenter
+    octx.fillStyle = '#5b6483';
+    octx.beginPath(); octx.arc(cx, cy, 3.5, 0, Math.PI*2); octx.fill();
+
+    // ---- 천체 그리기: 시선방향 깊이(z)에 따라 뒤쪽을 먼저, 앞쪽을 나중에 그림 ----
+    const x1 = cx + pos.disp1.x*scale, y1 = cy + pos.disp1.y*scale;
+    const x2 = cx + pos.disp2.x*scale, y2 = cy + pos.disp2.y*scale;
+
+    const drawStar1 = ()=>{
+      const r1 = 6 + Math.min(22, state.r1*7);
+      drawGlowStar(octx, x1, y1, r1, tempToCss(state.t1), tempToGlowCss(state.t1));
+    };
+    const drawBody2 = ()=>{
+      if(state.mode === 'binary'){
+        const r2 = 6 + Math.min(22, state.r2*7);
+        drawGlowStar(octx, x2, y2, r2, tempToCss(state.t2), tempToGlowCss(state.t2));
+      } else {
+        const r2 = 3.5 + Math.min(9, state.r2_jup*3.5);
+        octx.fillStyle = getCss('--planet');
+        octx.beginPath(); octx.arc(x2,y2,r2,0,Math.PI*2); octx.fill();
+        octx.strokeStyle = 'rgba(255,255,255,0.25)'; octx.lineWidth=1; octx.stroke();
+      }
+    };
+
+    if(pos.z1 >= pos.z2){ // 주성이 앞 → 천체2 먼저(뒤), 주성 나중(앞)
+      drawBody2(); drawStar1();
+    } else {              // 천체2가 앞 → 주성 먼저(뒤), 천체2 나중(앞)
+      drawStar1(); drawBody2();
+    }
+  }
+
+  function drawOrbitPath(ctx, d, scale, isStar1){
+    const omega = state.arg*Math.PI/180;
+    const e = d.e, i_rad = d.i_rad;
+    const aAU = isStar1 ? d.a1_AU : d.a2_AU;
+    const sign = isStar1 ? 1 : -1;
+    const ratio = isStar1 ? 1 : (d.a2_AU/d.a1_AU);
+    ctx.beginPath();
+    for(let k=0; k<=120; k++){
+      const th = (k/120)*2*Math.PI;
+      const rFac = (1 - e*e)/(1 + e*Math.cos(th));
+      let x = rFac*Math.cos(th), y = rFac*Math.sin(th);
+      const cw=Math.cos(omega), sw=Math.sin(omega);
+      const xr = x*cw - y*sw, yr = x*sw + y*cw;
+      const dx = sign>0 ? xr : -xr*ratio;
+      const dy = sign>0 ? (yr*Math.cos(i_rad)) : -(yr*Math.cos(i_rad))*ratio;
+      const px = dx*d.a1_AU*scale, py = dy*d.a1_AU*scale;
+      if(k===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = isStar1 ? 'rgba(255,190,92,0.28)' : (state.mode==='binary' ? 'rgba(111,179,255,0.28)' : 'rgba(154,163,189,0.28)');
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+  }
+
+  function drawGlowStar(ctx, x, y, r, color, glow){
+    const grad = ctx.createRadialGradient(x,y,0,x,y,r*3.2);
+    grad.addColorStop(0, glow);
+    grad.addColorStop(0.35, color);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(x,y,r*3.2,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+  }
+
+  function getCss(varName){
+    return getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+  }
+
+  // 표면온도(K) → 대략적인 흑체 복사 색 (3000K 붉은색 ~ 12000K 청백색)
+  function tempToColor(T){
+    let r, g, b;
+    const t = T/100;
+    if(t <= 66){ r = 255; } else { r = Math.min(255, Math.max(0, 329.7 * Math.pow(t-60, -0.1332))); }
+    if(t <= 66){ g = Math.min(255, Math.max(0, 99.47*Math.log(t) - 161.12)); }
+    else { g = Math.min(255, Math.max(0, 288.12 * Math.pow(t-60, -0.0755))); }
+    if(t >= 66){ b = 255; }
+    else if(t <= 19){ b = 0; }
+    else { b = Math.min(255, Math.max(0, 138.52*Math.log(t-10) - 305.04)); }
+    return {r: Math.round(r), g: Math.round(g), b: Math.round(b)};
+  }
+  function tempToCss(T, alpha){
+    const c = tempToColor(T);
+    return alpha===undefined ? `rgb(${c.r},${c.g},${c.b})` : `rgba(${c.r},${c.g},${c.b},${alpha})`;
+  }
+  function tempToGlowCss(T){
+    const c = tempToColor(T);
+    const mix = (v)=>Math.round(v + (255-v)*0.45); // 밝은 글로우용
+    return `rgb(${mix(c.r)},${mix(c.g)},${mix(c.b)})`;
+  }
+
+  // ---------- RV chart ----------
+  const rctx = els.rvCanvas.getContext('2d');
+  function drawRV(d, currentPhase, currentVr1, currentVr2){
+    const W = els.rvCanvas.width, H = els.rvCanvas.height;
+    rctx.clearRect(0,0,W,H);
+    const padL=44, padR=14, padT=14, padB=28;
+    const plotW = W-padL-padR, plotH = H-padT-padB;
+
+    const maxK = Math.max(d.K1, state.mode==='binary'? d.K2:0, 0.001);
+    const yMax = maxK*1.25;
+
+    // axes
+    rctx.strokeStyle = 'rgba(139,147,172,0.25)';
+    rctx.lineWidth=1;
+    rctx.beginPath();
+    rctx.moveTo(padL, padT); rctx.lineTo(padL, padT+plotH); rctx.lineTo(padL+plotW, padT+plotH);
+    rctx.stroke();
+
+    // zero line
+    const yZero = padT + plotH/2;
+    rctx.strokeStyle = 'rgba(139,147,172,0.4)';
+    rctx.setLineDash([3,4]);
+    rctx.beginPath(); rctx.moveTo(padL, yZero); rctx.lineTo(padL+plotW, yZero); rctx.stroke();
+    rctx.setLineDash([]);
+
+    rctx.fillStyle = 'rgba(139,147,172,0.8)';
+    rctx.font = '10px monospace';
+    rctx.textAlign='right';
+    rctx.fillText('+'+yMax.toFixed(1), padL-6, padT+5);
+    rctx.fillText('0', padL-6, yZero+3);
+    rctx.fillText('-'+yMax.toFixed(1), padL-6, padT+plotH);
+    rctx.textAlign='left';
+    rctx.fillText('0', padL-2, padT+plotH+16);
+    rctx.fillText('phase 1', padL+plotW-34, padT+plotH+16);
+
+    function yFor(v){ return yZero - (v/yMax)*(plotH/2); }
+    function xFor(ph){ return padL + ph*plotW; }
+
+    function curve(kFn, color, dash){
+      rctx.beginPath();
+      for(let k=0;k<=200;k++){
+        const ph = k/200;
+        const M = 2*Math.PI*ph;
+        const E = solveKepler(M, d.e);
+        const th = trueAnomaly(E, d.e);
+        const omega = state.arg*Math.PI/180;
+        const vr = kFn(th, omega);
+        const px = xFor(ph), py = yFor(vr);
+        if(k===0) rctx.moveTo(px,py); else rctx.lineTo(px,py);
+      }
+      rctx.strokeStyle = color;
+      rctx.lineWidth = 2;
+      if(dash) rctx.setLineDash(dash); else rctx.setLineDash([]);
+      rctx.stroke();
+      rctx.setLineDash([]);
+    }
+
+    curve((th,om)=> d.K1*(Math.cos(th+om)+d.e*Math.cos(om)), getCss('--star1-glow'), null);
+    if(state.mode==='binary'){
+      curve((th,om)=> -d.K2*(Math.cos(th+om)+d.e*Math.cos(om)), getCss('--star2-glow'), [5,4]);
+    }
+
+    // current markers
+    const px = xFor(currentPhase);
+    drawDot(px, yFor(currentVr1), getCss('--star1-glow'));
+    if(state.mode==='binary') drawDot(px, yFor(currentVr2), getCss('--star2-glow'));
+
+    rctx.strokeStyle = 'rgba(125,255,176,0.5)';
+    rctx.setLineDash([2,3]);
+    rctx.beginPath(); rctx.moveTo(px, padT); rctx.lineTo(px, padT+plotH); rctx.stroke();
+    rctx.setLineDash([]);
+  }
+  function drawDot(x,y,color){
+    rctx.fillStyle = color;
+    rctx.beginPath(); rctx.arc(x,y,4,0,Math.PI*2); rctx.fill();
+    rctx.strokeStyle = '#05070d'; rctx.lineWidth=1.5; rctx.stroke();
+  }
+
+  // ---------- light curve (eclipse / transit) ----------
+  const ectx = els.eclipseCanvas.getContext('2d');
+  function drawEclipseCurve(d, currentPhase, currentFlux){
+    const W = els.eclipseCanvas.width, H = els.eclipseCanvas.height;
+    ectx.clearRect(0,0,W,H);
+    const padL=48, padR=14, padT=16, padB=28;
+    const plotW = W-padL-padR, plotH = H-padT-padB;
+
+    // sample the flux curve over one full period first, to find min for auto-scaling
+    const N = 400;
+    const samples = new Array(N+1);
+    let minFlux = 1;
+    for(let k=0;k<=N;k++){
+      const ph = k/N;
+      const M = 2*Math.PI*ph;
+      const E = solveKepler(M, d.e);
+      const theta = trueAnomaly(E, d.e);
+      const omega = state.arg*Math.PI/180;
+      const rFactor = 1 - d.e*Math.cos(E);
+      const r_rel = d.a_AU*rFactor;
+      const cw=Math.cos(omega), sw=Math.sin(omega);
+      const xrel = r_rel*Math.cos(theta), yrel = r_rel*Math.sin(theta);
+      const xrelr = xrel*cw-yrel*sw, yrelr = xrel*sw+yrel*cw;
+      const skyX = xrelr, skyY = yrelr*Math.cos(d.i_rad), skyZ = yrelr*Math.sin(d.i_rad);
+      const dSky = Math.hypot(skyX, skyY);
+      const overlap = circleOverlapArea(dSky, d.R1_AU, d.R2_AU);
+      const area1 = Math.PI*d.R1_AU*d.R1_AU, area2 = Math.PI*d.R2_AU*d.R2_AU;
+      let fluxLost=0;
+      if(overlap>1e-30){
+        fluxLost = skyZ>0 ? d.L2*(overlap/area2) : d.L1*(overlap/area1);
+      }
+      const totalL = d.L1+d.L2;
+      const f = totalL>0 ? (totalL-fluxLost)/totalL : 1;
+      samples[k]=f;
+      if(f<minFlux) minFlux=f;
+    }
+    const yMin = Math.min(minFlux*0.995, 0.999) ; // small margin below deepest dip
+    const yMax = 1.0006;
+
+    function yFor(f){ return padT + (1 - (f-yMin)/(yMax-yMin))*plotH; }
+    function xFor(ph){ return padL + ph*plotW; }
+
+    // axes
+    ectx.strokeStyle = 'rgba(139,147,172,0.25)';
+    ectx.lineWidth=1;
+    ectx.beginPath();
+    ectx.moveTo(padL,padT); ectx.lineTo(padL,padT+plotH); ectx.lineTo(padL+plotW,padT+plotH);
+    ectx.stroke();
+
+    // baseline (flux = 1)
+    ectx.strokeStyle='rgba(139,147,172,0.4)';
+    ectx.setLineDash([3,4]);
+    ectx.beginPath(); ectx.moveTo(padL, yFor(1)); ectx.lineTo(padL+plotW, yFor(1)); ectx.stroke();
+    ectx.setLineDash([]);
+
+    ectx.fillStyle='rgba(139,147,172,0.8)';
+    ectx.font='10px monospace';
+    ectx.textAlign='right';
+    ectx.fillText('100%', padL-6, yFor(1)+3);
+    ectx.fillText((minFlux*100).toFixed(2)+'%', padL-6, yFor(minFlux)+3);
+    ectx.textAlign='left';
+    ectx.fillText('phase 0', padL-2, padT+plotH+16);
+    ectx.fillText('phase 1', padL+plotW-38, padT+plotH+16);
+
+    // curve
+    ectx.beginPath();
+    for(let k=0;k<=N;k++){
+      const px=xFor(k/N), py=yFor(samples[k]);
+      if(k===0) ectx.moveTo(px,py); else ectx.lineTo(px,py);
+    }
+    ectx.strokeStyle = getCss('--phosphor');
+    ectx.lineWidth=2;
+    ectx.stroke();
+
+    // fill under curve subtly
+    ectx.lineTo(padL+plotW, padT+plotH);
+    ectx.lineTo(padL, padT+plotH);
+    ectx.closePath();
+    ectx.fillStyle = 'rgba(125,255,176,0.06)';
+    ectx.fill();
+
+    // current marker
+    const px = xFor(currentPhase), py = yFor(currentFlux);
+    ectx.strokeStyle='rgba(255,255,255,0.35)';
+    ectx.setLineDash([2,3]);
+    ectx.beginPath(); ectx.moveTo(px,padT); ectx.lineTo(px,padT+plotH); ectx.stroke();
+    ectx.setLineDash([]);
+    ectx.fillStyle='#fff';
+    ectx.beginPath(); ectx.arc(px,py,4.5,0,Math.PI*2); ectx.fill();
+    ectx.strokeStyle='#05070d'; ectx.lineWidth=1.5; ectx.stroke();
+
+    return minFlux;
+  }
+
+  function updateEclipseReadouts(pos, minFluxDepth){
+    const depthPct = (1-minFluxDepth)*100;
+    let stateLabel = '식 없음 (관측자 시야에서 두 천체가 겹치지 않음)';
+    if(pos.eclipseState==='primary') stateLabel = '주식 진행 중 — 동반성/행성이 주성 앞을 지나감';
+    else if(pos.eclipseState==='transit') stateLabel = '통과(Transit) 진행 중 — 행성이 항성 앞을 지나감';
+    else if(pos.eclipseState==='secondary') stateLabel = '부식 진행 중 — 주성이 동반성 앞을 지나감';
+    else if(pos.eclipseState==='occultation') stateLabel = '엄폐 진행 중 — 주성이 행성 앞을 지나감 (밝기 변화 없음)';
+
+    const items = [];
+    items.push(['현재 상대 밝기', (pos.flux*100).toFixed(3), '%']);
+    items.push(['최대 식/통과 깊이', depthPct.toFixed(3), '%']);
+    items.push(['현재 상태', stateLabel, '']);
+    els.eclipseReadouts.innerHTML = items.map(([lbl,num,unit])=>
+      `<div class="readout" style="grid-column: ${unit===''?'span 2':'auto'}"><div class="lbl">${lbl}</div><div class="num">${num}<span class="unit">${unit}</span></div></div>`
+    ).join('');
+
+    if(depthPct < 0.001){
+      els.eclipseNote.innerHTML = '<b>현재 설정으로는 식현상이 거의 일어나지 않습니다.</b> 궤도 경사각(i)을 90°에 가깝게 하거나 궤도 주기(P)를 짧게 하면(=두 천체가 가까워지면) 식/통과가 나타날 가능성이 커집니다. 실제로 식쌍성·통과 행성은 대부분 거의 정확히 모서리에서(i≈90°) 보이는 계입니다.';
+    } else {
+      els.eclipseNote.innerHTML = '밝기 곡선의 바닥 폭과 모양은 두 천체의 상대적 크기, 궤도 경사각, 이심률에 따라 달라집니다. 통과(transit) 깊이는 대략 (R<sub>행성</sub>/R<sub>별</sub>)² 에 비례합니다.';
+    }
+  }
+
+  // ---------- spectrograph ----------
+  const EXAGGERATION = 1.6e6; // purely visual exaggeration factor for line position
+  function updateSpectrum(vr1, vr2){
+    const barW = document.getElementById('spectrumBar').clientWidth;
+    const center = barW/2;
+
+    function posFor(vr){
+      const dlambda = H_ALPHA * (vr/C_KMS); // nm, real physics
+      const shiftPx = dlambda * EXAGGERATION * (barW/700); // scaled for bar width
+      let x = center + shiftPx;
+      x = Math.max(6, Math.min(barW-6, x));
+      return x;
+    }
+
+    const x1 = posFor(vr1);
+    els.line1.style.left = x1+'px';
+
+    if(state.mode==='binary'){
+      const x2 = posFor(vr2);
+      els.line2.style.left = x2+'px';
+      els.line2.style.display = 'block';
+    } else {
+      els.line2.style.display = 'none';
+    }
+  }
+
+  // ---------- readouts ----------
+  function updateReadouts(d, vr1, vr2, phase){
+    const dlambda1 = H_ALPHA*(vr1/C_KMS);
+    const dlambda2 = H_ALPHA*(vr2/C_KMS);
+    const items = [];
+    items.push(['V_r (주성)', vr1.toFixed(3), 'km/s', 'star1c']);
+    items.push(['Δλ (주성, Hα)', (dlambda1*1000).toFixed(3), 'pm', 'star1c']);
+    if(state.mode==='binary'){
+      items.push(['V_r (동반성)', vr2.toFixed(3), 'km/s', 'star2c']);
+      items.push(['Δλ (동반성)', (dlambda2*1000).toFixed(3), 'pm', 'star2c']);
+      items.push(['광도 L₁', d.L1.toFixed(2), 'L☉', 'star1c']);
+      items.push(['광도 L₂', d.L2.toFixed(2), 'L☉', 'star2c']);
+    } else {
+      items.push(['반진폭 K', d.K1.toFixed(4), 'km/s', 'star1c']);
+      items.push(['궤도 장반경', d.a_AU.toFixed(3), 'AU']);
+    }
+    els.readoutGrid.innerHTML = items.map(([lbl,num,unit,cls])=>
+      `<div class="readout"><div class="lbl">${lbl}</div><div class="num ${cls||''}">${num}<span class="unit">${unit}</span></div></div>`
+    ).join('');
+  }
+
+  // ---------- UI sync ----------
+  function fmt(n, digits){ return (+n).toFixed(digits); }
+
+  function refreshLabels(){
+    els.v_m1.textContent = fmt(state.m1,2)+' M☉';
+    const obj2title = document.getElementById('obj2title');
+    const obj2sub = document.getElementById('obj2sub');
+    const dot2 = document.getElementById('dot2');
+    if(state.mode==='binary'){
+      obj2title.textContent = '항성 2';
+      obj2sub.textContent = '동반성';
+      els.m2label.innerHTML = '질량 (M<sub>2</sub>) <span class="val" id="v_m2"></span>';
+      els.m2.min=0.1; els.m2.max=3.0; els.m2.step=0.05; els.m2.value=state.m2;
+      document.getElementById('v_m2').textContent = fmt(state.m2,2)+' M☉';
+      els.legendStar2.style.display='inline-flex';
+      // 반지름 슬라이더: 태양 반지름 단위
+      els.r2label.innerHTML = '반지름 (R<sub>2</sub>) <span class="val" id="v_r2"></span>';
+      els.r2.min=0.1; els.r2.max=5.0; els.r2.step=0.05; els.r2.value=state.r2;
+      document.getElementById('v_r2').textContent = fmt(state.r2,2)+' R☉';
+      els.t2control.style.display='block';
+    } else {
+      obj2title.textContent = '행성';
+      obj2sub.textContent = '외계행성';
+      els.m2label.innerHTML = '질량 (M<sub>p</sub>) <span class="val" id="v_m2"></span>';
+      els.m2.min=0.1; els.m2.max=15; els.m2.step=0.1; els.m2.value=state.m2_jup;
+      document.getElementById('v_m2').textContent = fmt(state.m2_jup,2)+' M_Jup';
+      // 반지름 슬라이더: 목성 반지름 단위
+      els.r2label.innerHTML = '반지름 (R<sub>p</sub>) <span class="val" id="v_r2"></span>';
+      els.r2.min=0.1; els.r2.max=2.0; els.r2.step=0.05; els.r2.value=state.r2_jup;
+      document.getElementById('v_r2').textContent = fmt(state.r2_jup,2)+' R_Jup';
+      els.t2control.style.display='none'; // 행성 온도는 광도에 기여하지 않으므로 숨김
+    }
+    els.v_r1.textContent = fmt(state.r1,2)+' R☉';
+    els.v_t1.textContent = state.t1+' K';
+    els.v_t2.textContent = state.t2+' K';
+    els.v_period.textContent = state.period+' 일';
+    els.v_ecc.textContent = fmt(state.ecc,2);
+    els.v_inc.textContent = state.inc+'°';
+    els.v_arg.textContent = state.arg+'°';
+    els.v_speed.textContent = state.speed+'x';
+    [els.m1, els.m2, els.r1, els.t1, els.r2, els.t2, els.period, els.ecc, els.inc, els.arg, els.speed].forEach(syncSliderFill);
+    // 온도에 따라 슬라이더/범례/그룹 점 색 반영
+    document.documentElement.style.setProperty('--star1', tempToCss(state.t1));
+    document.documentElement.style.setProperty('--star1-glow', tempToGlowCss(state.t1));
+    if(state.mode==='binary'){
+      document.documentElement.style.setProperty('--star2', tempToCss(state.t2));
+      document.documentElement.style.setProperty('--star2-glow', tempToGlowCss(state.t2));
+      dot2.style.background = ''; dot2.style.boxShadow = ''; // CSS 변수로 복귀
+    } else {
+      dot2.style.background = getCss('--planet');
+      dot2.style.boxShadow = 'none';
+    }
+  }
+
+  function bindSlider(input, key, isFloat, targetKey){
+    input.addEventListener('input', ()=>{
+      const val = isFloat ? parseFloat(input.value) : parseInt(input.value,10);
+      state[targetKey||key] = val;
+      syncSliderFill(input);
+      refreshLabels();
+    });
+  }
+  bindSlider(els.m1,'m1',true);
+  els.m2.addEventListener('input', ()=>{
+    const val = parseFloat(els.m2.value);
+    if(state.mode==='binary') state.m2 = val; else state.m2_jup = val;
+    syncSliderFill(els.m2);
+    refreshLabels();
+  });
+  bindSlider(els.period,'period',false);
+  bindSlider(els.r1,'r1',true);
+  bindSlider(els.t1,'t1',false);
+  els.r2.addEventListener('input', ()=>{
+    const val = parseFloat(els.r2.value);
+    if(state.mode==='binary') state.r2 = val; else state.r2_jup = val;
+    syncSliderFill(els.r2);
+    refreshLabels();
+  });
+  bindSlider(els.t2,'t2',false);
+  bindSlider(els.ecc,'ecc',true);
+  bindSlider(els.inc,'inc',false);
+  bindSlider(els.arg,'arg',false);
+  bindSlider(els.speed,'speed',false);
+
+  document.getElementById('modeToggle').addEventListener('click', (e)=>{
+    const btn = e.target.closest('button');
+    if(!btn) return;
+    document.querySelectorAll('#modeToggle button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    state.mode = btn.dataset.mode;
+    if(state.mode==='exoplanet'){
+      els.modeExplain.textContent = '외계행성계 모드: 행성은 빛을 내지 않지만 모항성을 미세하게 흔듭니다. 스펙트럼에는 주성의 선만 표시됩니다.';
+    } else {
+      els.modeExplain.textContent = '쌍성계 모드: 두 별 모두 스펙트럼선을 가지므로, 두 선이 주기적으로 갈라졌다 겹칩니다 (분광쌍성).';
+    }
+    refreshLabels();
+  });
+
+  els.playBtn.addEventListener('click', ()=>{
+    state.playing = !state.playing;
+    els.playBtn.textContent = state.playing ? '일시정지' : '재생';
+  });
+  els.resetBtn.addEventListener('click', ()=>{
+    state.phase = 0;
+  });
+
+  // ---------- main loop ----------
+  let lastT = null;
+  function loop(t){
+    if(lastT===null) lastT = t;
+    const dt = (t-lastT)/1000;
+    lastT = t;
+
+    if(state.playing){
+      const periodSecondsVisual = 6; // baseline: 6s = one orbit at speed=1
+      state.phase += dt / (periodSecondsVisual / state.speed);
+      state.phase = state.phase % 1;
+      if(state.phase < 0) state.phase += 1;
+    }
+
+    const d = computeDerived();
+    const pos = orbitPositionsAndRV(state.phase, d);
+    drawOrbit(d, pos);
+    drawRV(d, state.phase, pos.vr1, pos.vr2);
+    updateSpectrum(pos.vr1, pos.vr2);
+    updateReadouts(d, pos.vr1, pos.vr2, state.phase);
+    const minFluxDepth = drawEclipseCurve(d, state.phase, pos.flux);
+    updateEclipseReadouts(pos, minFluxDepth);
+
+    requestAnimationFrame(loop);
+  }
+
+  // accordion
+  const eduToggle = document.getElementById('eduToggle');
+  const eduBody = document.getElementById('eduBody');
+  eduToggle.addEventListener('click', ()=>{
+    eduToggle.classList.toggle('open');
+    eduBody.classList.toggle('open');
+  });
+
+  els.modeExplain.textContent = '쌍성계 모드: 두 별 모두 스펙트럼선을 가지므로, 두 선이 주기적으로 갈라졌다 겹칩니다 (분광쌍성).';
+  refreshLabels();
+  requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
